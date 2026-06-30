@@ -1,0 +1,307 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  clerkId   String   @unique
+  role      Role     @default(STUDENT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  profile           Profile?
+  coursesCreated    Course[]           @relation("InstructorCourses")
+  quizAttempts      QuizAttempt[]
+  interviewSessions InterviewSession[]
+  learningSessions  LearningSession[]
+  posts             Post[]
+  comments          Comment[]
+  notifications     Notification[]
+  analytics         Analytics[]
+  aiChats           AIChat[]
+}
+
+model Profile {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  bio          String?
+  targetRole   String?
+  xp           Int      @default(0)
+  level        String   @default("Beginner") // Beginner, Explorer, Builder, Expert, Master
+  streak       Int      @default(0)
+  lastActiveAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skillScores SkillScore[]
+  badges      Badge[]
+}
+
+model Skill {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  category    String
+  description String?
+  createdAt   DateTime @default(now())
+
+  skillScores SkillScore[]
+}
+
+model SkillScore {
+  id        String   @id @default(uuid())
+  profileId String
+  skillId   String
+  score     Int      @default(0) // 0 to 100
+  updatedAt DateTime @updatedAt
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, skillId])
+}
+
+model Course {
+  id           String     @id @default(uuid())
+  title        String
+  description  String
+  instructorId String
+  imageUrl     String?
+  difficulty   Difficulty @default(BEGINNER)
+  isPublished  Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  instructor       User              @relation("InstructorCourses", fields: [instructorId], references: [id], onDelete: Cascade)
+  lessons          Lesson[]
+  learningSessions LearningSession[]
+}
+
+model Lesson {
+  id          String   @id @default(uuid())
+  courseId    String
+  title       String
+  content     String   @db.Text
+  videoUrl    String?
+  orderIndex  Int
+  durationMin Int      @default(10)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model Assessment {
+  id          String     @id @default(uuid())
+  title       String
+  description String
+  type        String     // MCQ, CODING, SCENARIO, SHORT_ANSWER
+  questions   Json       // Array of question objects
+  difficulty  Difficulty @default(BEGINNER)
+  durationMin Int        @default(15)
+  createdAt   DateTime   @default(now())
+
+  quizAttempts QuizAttempt[]
+}
+
+model QuizAttempt {
+  id           String   @id @default(uuid())
+  assessmentId String
+  studentId    String
+  score        Int      // Percentage
+  answers      Json     // Array of user answers
+  feedback     String?  @db.Text
+  createdAt    DateTime @default(now())
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student    User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Roadmap {
+  id         String   @id @default(uuid())
+  studentId  String
+  title      String
+  targetRole String
+  timeline   String?
+  nodes      Json     // SVG nodes array
+  edges      Json     // SVG connectors array
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Project {
+  id               String     @id @default(uuid())
+  title            String
+  description      String     @db.Text
+  difficulty       Difficulty @default(BEGINNER)
+  durationWeeks    Int        @default(4)
+  requiredSkills   Json       // Array of skill strings
+  learningOutcomes Json       // Array of outcomes
+  portfolioValue   Int        @default(50) // 0-100 scale
+  codeTemplate     String?    @db.Text
+  createdAt        DateTime   @default(now())
+}
+
+model CareerPath {
+  id             String   @id @default(uuid())
+  title          String   @unique
+  description    String   @db.Text
+  salaryRange    String
+  marketTrends   Json     // List of strings / stats
+  certifications Json     // List of suggested certs
+  requiredSkills Json     // List of skill names
+  createdAt      DateTime @default(now())
+}
+
+model InterviewSession {
+  id         String   @id @default(uuid())
+  studentId  String
+  type       String   // TECHNICAL, HR, PRODUCT
+  questions  Json     // Questions generated
+  responses  Json?    // Audio / Text responses
+  feedback   String?  @db.Text
+  scores     Json?    // { technical: 80, communication: 75, confidence: 90, overall: 81 }
+  createdAt  DateTime @default(now())
+
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model LearningSession {
+  id              String   @id @default(uuid())
+  studentId       String
+  courseId        String
+  durationSeconds Int
+  date            DateTime @default(now())
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model Achievement {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String
+  icon        String
+  points      Int      @default(50)
+  criteria    String
+
+  badges Badge[]
+}
+
+model Badge {
+  id            String   @id @default(uuid())
+  profileId     String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+
+  profile     Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, achievementId])
+}
+
+model Document {
+  id          String   @id @default(uuid())
+  name        String
+  url         String
+  fileType    String
+  textContent String   @db.Text
+  summary     String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  embeddings Embedding[]
+}
+
+model Embedding {
+  id         String   @id @default(uuid())
+  documentId String
+  chunkText  String   @db.Text
+  vector     String   @db.Text // Store vector array as text since standard postgres doesn't support vector type natively without extensions
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model Forum {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String
+  createdAt   DateTime @default(now())
+
+  posts Post[]
+}
+
+model Post {
+  id        String   @id @default(uuid())
+  forumId   String
+  authorId  String
+  title     String
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  forum  Forum     @relation(fields: [forumId], references: [id], onDelete: Cascade)
+  author User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments Comment[]
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  postId    String
+  authorId  String
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  message   String
+  type      String   // INFO, SUCCESS, WARNING, ACHIEVEMENT
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Analytics {
+  id         String   @id @default(uuid())
+  userId     String
+  metricType String   // HOUR_SPENT, XP_GAINED, ASSESSMENTS_TAKEN
+  value      Int
+  date       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AIChat {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  agentType String   // TUTOR, MENTOR, CAREER
+  messages  Json     // Chat messages array [{role: 'user'|'assistant', content: string}]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
